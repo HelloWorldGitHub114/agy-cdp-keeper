@@ -1,0 +1,20 @@
+{
+  "command": "node",
+  "args": [
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "AGY CDP Keeper",
+  "description": "Detects overwritten Antigravity app.asar after updates and automatically injects CDP debugging port and optional Chinese localization.",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "AGY CDP Keeper",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "AGY CDP Keeper"
+      }
+    ]
+  }
+}
