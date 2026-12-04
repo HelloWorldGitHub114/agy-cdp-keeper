@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AGY CDP 自动注入</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #181a20;
+      --card: #20232b;
+      --card-2: #262a34;
+      --fg: #e6e9f0;
+      --muted: #98a2b3;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f7fa;
+        --card: #ffffff;
+        --card-2: #f0f2f6;
+        --fg: #1c2026;
+        --muted: #647082;
+        --border: rgba(0, 0, 0, 0.1);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--fg);
+      font: 12.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    .wrap { max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .title { font-size: 15px; font-weight: 600; margin: 0; }
+    .sub { color: var(--muted); font-size: 11.5px; word-break: break-all; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .pill {
+      background: var(--card-2);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .pill .k { color: var(--muted); font-size: 11px; }
+    .pill .v { font-weight: 600; font-size: 12.5px; }
+    .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
+    .err { color: var(--err); }
+    .banner {
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+      background: color-mix(in srgb, var(--warn) 12%, transparent);
+      font-size: 12px;
+      display: none;
+    }
+    .banner.show { display: block; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .row label { cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+    .row small { color: var(--muted); font-size: 11px; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); flex: none; cursor: pointer; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11.5px; color: var(--muted); }
+    .field input, .field select {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--fg);
+      font: inherit;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--fg);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.danger { color: var(--err); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    details summary { cursor: pointer; color: var(--muted); font-size: 12px; user-select: none; }
+    .cfg-extra {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    pre {
+      margin: 6px 0 0;
+      padding: 8px;
+      border-radius: 7px;
+      background: var(--card-2);
+      font-size: 11px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 220px;
+      overflow: auto;
+    }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translate(-50%, 8px);
+      max-width: calc(100% - 28px);
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+      font-size: 12px;
+      color: var(--fg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 99;
+      cursor: pointer;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+    }
+    .toast.ok { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); color: var(--ok); }
+    .toast.err { border-color: color-mix(in srgb, var(--err) 55%, var(--border)); color: var(--err); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1 class="title">AGY CDP 自动注入</h1>
+        <div class="sub" id="install-dir">正在读取客户端状态…</div>
+      </div>
+      <button id="refresh-btn" type="button">刷新</button>
+    </div>
+
+    <div id="fuse-banner" class="banner"></div>
+
+    <div class="card">
+      <div class="grid">
+        <div class="pill"><span class="k">客户端版本</span><span class="v" id="st-ver">—</span></div>
+        <div class="pill"><span class="k">CDP 调试端口</span><span class="v" id="st-cdp">—</span></div>
+        <div class="pill"><span class="k">中文汉化</span><span class="v" id="st-cn">—</span></div>
+        <div class="pill"><span class="k">运行端口 / 对话</span><span class="v" id="st-port">—</span></div>
+      </div>
+      <div class="actions">
+        <button id="apply-btn" class="primary" type="button">立即注入并重启</button>
+        <button id="restore-btn" class="danger" type="button">还原官方原版</button>
+        <button id="reset-fuse-btn" type="button" hidden>允许再次自动修复</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <label for="cfg-cdp">
+          <span>注入 CDP 调试端口</span>
+          <small>写入主进程入口，任意启动方式均生效</small>
+        </label>
+        <input id="cfg-cdp" type="checkbox" />
+      </div>
+      <div class="row">
+        <label for="cfg-cn">
+          <span>同时注入中文汉化</span>
+          <small>默认关闭，使用 Silas-02/antigravity-desktop-cn</small>
+        </label>
+        <input id="cfg-cn" type="checkbox" />
+      </div>
+      <div class="row">
+        <label for="cfg-pull">
+          <span>自动更新上游汉化</span>
+          <small>注入前拉取最新汉化，断网时沿用本地缓存</small>
+        </label>
+        <input id="cfg-pull" type="checkbox" />
+      </div>
+      <div class="row">
+        <label for="cfg-auto">
+          <span>自动修复并重启</span>
+          <small>检测到未注入时自动修复，对话进行中会自动延后</small>
+        </label>
+        <input id="cfg-auto" type="checkbox" />
+      </div>
+
+      <div class="cfg-extra">
+        <div class="grid">
+          <div class="field">
+            <label for="cfg-port">CDP 端口</label>
+            <input id="cfg-port" type="number" min="1" max="65535" placeholder="留空随机" />
+          </div>
+          <div class="field">
+            <label for="cfg-brand">汉化标题模式</label>
+            <select id="cfg-brand">
+              <option value="english">保留 Antigravity 英文</option>
+              <option value="hidden">隐藏标题</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <label for="cfg-cn-monitor">
+            <span>附带上游用量胶囊</span>
+            <small>默认关闭，勾选后同时安装上游自带的用量胶囊</small>
+          </label>
+          <input id="cfg-cn-monitor" type="checkbox" />
+        </div>
+        <div class="field">
+          <label for="cfg-cn-dir">本地汉化目录</label>
+          <input id="cfg-cn-dir" type="text" placeholder="留空自动管理" />
+        </div>
+        <div class="field">
+          <label for="cfg-install-dir">Antigravity 安装目录</label>
+          <input id="cfg-install-dir" type="text" placeholder="留空自动检测" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary id="log-summary">最近一次执行记录与日志</summary>
+        <pre id="last-log">暂无记录</pre>
+      </details>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const TOKEN = '__SIDECAR_TOKEN__';
+    const $ = (id) => document.getElementById(id);
+
+    function resolveToken() {
+      const injected = window.__ANTIGRAVITY_SIDECAR_CONFIG__;
+      if (injected && typeof injected.token === 'string' && injected.token) {
+        return injected.token;
+      }
+      const rawSearch = window.__ANTIGRAVITY_SIDECAR_SEARCH__ || window.location.search || '';
+      const params = new URLSearchParams(rawSearch.startsWith('?') ? rawSearch : `?${rawSearch}`);
+      return params.get('token') || TOKEN;
+    }
+
+    async function api(path, method = 'GET', body) {
+      const headers = {};
+      if (method !== 'GET') {
+        headers['Content-Type'] = 'application/json';
+        headers['X-Sidecar-Token'] = resolveToken();
+      }
+      const res = await fetch(path, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    let toastTimer = null;
+    function setToast(msg, cls = '') {
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      const el = $('toast');
+      if (!msg) {
+        el.className = 'toast';
+        el.textContent = '';
+        return;
+      }
+      el.textContent = msg;
+      el.className = `toast show ${cls}`.trim();
+      toastTimer = setTimeout(() => {
+        el.classList.remove('show');
+        toastTimer = null;
+      }, cls === 'err' ? 5000 : 2600);
+    }
+    $('toast').addEventListener('click', () => setToast(''));
+
+    function setPill(id, text, cls) {
+      const el = $(id);
+      el.textContent = text;
+      el.className = `v ${cls || ''}`.trim();
+    }
+
+    function fillConfig(cfg) {
+      $('cfg-cdp').checked = Boolean(cfg.cdpPatchEnabled);
+      $('cfg-cn').checked = Boolean(cfg.cnLocalizationEnabled);
+      $('cfg-pull').checked = Boolean(cfg.cnAutoPull);
+      $('cfg-auto').checked = Boolean(cfg.autoApplyOnUpdate);
+      $('cfg-port').value = cfg.cdpPort > 0 ? String(cfg.cdpPort) : '';
+      $('cfg-brand').value = cfg.cnBrandTitle === 'hidden' ? 'hidden' : 'english';
+      $('cfg-cn-monitor').checked = Boolean(cfg.cnContextMonitorEnabled);
+      $('cfg-cn-dir').value = cfg.cnRepoDir || '';
+      $('cfg-install-dir').value = cfg.installDir || '';
+    }
+
+    function readConfigForm() {
+      const rawPort = $('cfg-port').value.trim();
+      return {
+        cdpPatchEnabled: $('cfg-cdp').checked,
+        cnLocalizationEnabled: $('cfg-cn').checked,
+        cnAutoPull: $('cfg-pull').checked,
+        autoApplyOnUpdate: $('cfg-auto').checked,
+        cdpPort: rawPort ? Number(rawPort) : 0,
+        cnBrandTitle: $('cfg-brand').value,
+        cnContextMonitorEnabled: $('cfg-cn-monitor').checked,
+        cnRepoDir: $('cfg-cn-dir').value.trim(),
+        installDir: $('cfg-install-dir').value.trim(),
+      };
+    }
+
+    async function loadStatus(syncForm = true) {
+      try {
+        const data = await api('/api/status');
+        const { status, config, state, autoTrigger, activeSessions, lastLog, workerBusy } = data;
+        $('install-dir').textContent = status.installDir || '未找到安装目录';
+        setPill('st-ver', status.version || (status.exists ? '未知版本' : '未安装'), status.exists ? '' : 'err');
+        setPill(
+          'st-cdp',
+          status.cdpPatched ? (status.cdpPort > 0 ? `已启用 (${status.cdpPort})` : '已启用 (随机)') : status.anchorOk ? '未注入' : '锚点不可用',
+          status.cdpPatched ? 'ok' : status.anchorOk ? 'warn' : 'err',
+        );
+        setPill(
+          'st-cn',
+          status.cnPatched ? '已汉化' : '未汉化',
+          status.cnPatched ? 'ok' : config.cnLocalizationEnabled ? 'warn' : '',
+        );
+        const activeTxt = activeSessions == null ? '未知' : `${activeSessions} 进行中`;
+        setPill('st-port', `${status.activePort ?? '未开启'} / ${activeTxt}`, status.activePort ? 'ok' : 'warn');
+
+        const banner = $('fuse-banner');
+        if (autoTrigger?.reason === 'fuse-tripped') {
+          banner.textContent = '当前版本上次自动修复失败，为防止反复重启已自动暂停。查看日志排查后，可手动点「立即注入并重启」，或点「允许再次自动修复」解除暂停。';
+          banner.classList.add('show');
+          $('reset-fuse-btn').hidden = false;
+        } else if (autoTrigger?.reason === 'active-sessions') {
+          banner.textContent = '检测到客户端缺少补丁，但当前有对话正在运行，已延后等待空闲再处理。';
+          banner.classList.add('show');
+          $('reset-fuse-btn').hidden = true;
+        } else {
+          banner.classList.remove('show');
+          $('reset-fuse-btn').hidden = true;
+        }
+
+        if (state?.lastRun) {
+          $('log-summary').textContent = `最近执行：${state.lastRun.action} · ${state.lastRun.ok ? '成功' : '失败'}（${state.lastRun.at}）`;
+        }
+        $('last-log').textContent = lastLog || '暂无执行日志';
+        $('apply-btn').disabled = workerBusy || !status.exists;
+        $('restore-btn').disabled = workerBusy || !status.exists;
+        if (syncForm) fillConfig(config);
+      } catch (e) {
+        $('install-dir').textContent = '读取状态失败：' + e.message;
+        setToast(e.message, 'err');
+        throw e;
+      }
+    }
+
+    let saveTimer = null;
+    let saveQueue = Promise.resolve();
+
+    function cancelScheduledSave() {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+    }
+
+    async function persistConfig({ silent = false } = {}) {
+      cancelScheduledSave();
+      const payload = readConfigForm();
+      const job = saveQueue
+        .catch(() => {})
+        .then(async () => {
+          await api('/api/config', 'POST', payload);
+          if (!silent) setToast('已自动保存', 'ok');
+        });
+      saveQueue = job;
+      return job;
+    }
+
+    function scheduleSave() {
+      cancelScheduledSave();
+      saveTimer = setTimeout(() => {
+        persistConfig().catch((e) => setToast(e.message, 'err'));
+      }, 450);
+    }
+
+    for (const id of ['cfg-cdp', 'cfg-cn', 'cfg-pull', 'cfg-auto', 'cfg-cn-monitor', 'cfg-brand']) {
+      $(id).addEventListener('change', () => {
+        persistConfig().catch((e) => setToast(e.message, 'err'));
+      });
+    }
+    for (const id of ['cfg-port', 'cfg-cn-dir', 'cfg-install-dir']) {
+      $(id).addEventListener('input', scheduleSave);
+      $(id).addEventListener('change', () => {
+        persistConfig().catch((e) => setToast(e.message, 'err'));
+      });
+    }
+
+    $('refresh-btn').addEventListener('click', () => loadStatus(true).catch(() => {}));
+    $('apply-btn').addEventListener('click', async () => {
+      try {
+        await persistConfig({ silent: true });
+        await api('/api/apply', 'POST', {});
+        setToast('已在后台启动注入进程，客户端即将退出并重启…', 'ok');
+      } catch (e) {
+        setToast(e.message, 'err');
+      }
+    });
+    $('restore-btn').addEventListener('click', async () => {
+      try {
+        await api('/api/restore', 'POST', {});
+        setToast('已在后台启动还原进程，客户端即将恢复原版并重启…', 'ok');
+      } catch (e) {
+        setToast(e.message, 'err');
+      }
+    });
+    $('reset-fuse-btn').addEventListener('click', async () => {
+      try {
+        await api('/api/reset-fuse', 'POST', {});
+        setToast('已解除暂停，当前版本可再次自动修复', 'ok');
+        await loadStatus(false);
+      } catch (e) {
+        setToast(e.message, 'err');
+      }
+    });
+
+    loadStatus(true).catch(() => {});
+  </script>
+</body>
+</html>
