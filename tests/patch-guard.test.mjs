@@ -271,6 +271,8 @@ test('ui.html contains no personal paths, save button, or arbitrary upstream rep
   assert.equal(html.includes('cfg-cn-url'), false);
   assert.equal(html.includes('save-btn'), false);
   assert.equal(html.includes('resolveToken'), true);
+  assert.equal(html.includes('lang-btn'), true);
+  assert.equal(html.includes('Apply & Restart'), true);
 });
 
 test('sidecar server injects host UI token into HTML and authorizes POST with it', async (t) => {

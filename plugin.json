@@ -1,8 +1,8 @@
 {
   "name": "agy-cdp-keeper",
-  "displayName": "AGY CDP 自动注入 · 调试端口与汉化",
+  "displayName": "AGY CDP Keeper · 自动注入调试端口与汉化",
   "description": "Automatically injects the local CDP remote debugging port switch into Antigravity after updates, with optional upstream Chinese localization sync and single-version fuse protection.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "logo": "assets/logo.svg",
   "author": {
     "name": "HelloWorldGitHub114",

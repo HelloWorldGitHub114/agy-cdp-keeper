@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AGY CDP 自动注入</title>
+  <title>AGY CDP Keeper</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -38,6 +38,7 @@
     }
     .wrap { max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
     .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .head-actions { display: flex; align-items: center; gap: 6px; flex: none; }
     .title { font-size: 15px; font-weight: 600; margin: 0; }
     .sub { color: var(--muted); font-size: 11.5px; word-break: break-all; }
     .card {
@@ -152,20 +153,23 @@
   <div class="wrap">
     <div class="head">
       <div>
-        <h1 class="title">AGY CDP 自动注入</h1>
+        <h1 class="title" id="ui-title">AGY CDP 自动注入</h1>
         <div class="sub" id="install-dir">正在读取客户端状态…</div>
       </div>
-      <button id="refresh-btn" type="button">刷新</button>
+      <div class="head-actions">
+        <button id="lang-btn" type="button">EN</button>
+        <button id="refresh-btn" type="button">刷新</button>
+      </div>
     </div>
 
     <div id="fuse-banner" class="banner"></div>
 
     <div class="card">
       <div class="grid">
-        <div class="pill"><span class="k">客户端版本</span><span class="v" id="st-ver">—</span></div>
-        <div class="pill"><span class="k">CDP 调试端口</span><span class="v" id="st-cdp">—</span></div>
-        <div class="pill"><span class="k">中文汉化</span><span class="v" id="st-cn">—</span></div>
-        <div class="pill"><span class="k">运行端口 / 对话</span><span class="v" id="st-port">—</span></div>
+        <div class="pill"><span class="k" id="lbl-st-ver">客户端版本</span><span class="v" id="st-ver">—</span></div>
+        <div class="pill"><span class="k" id="lbl-st-cdp">CDP 调试端口</span><span class="v" id="st-cdp">—</span></div>
+        <div class="pill"><span class="k" id="lbl-st-cn">中文汉化</span><span class="v" id="st-cn">—</span></div>
+        <div class="pill"><span class="k" id="lbl-st-port">运行端口 / 对话</span><span class="v" id="st-port">—</span></div>
       </div>
       <div class="actions">
         <button id="apply-btn" class="primary" type="button">立即注入并重启</button>
@@ -177,29 +181,29 @@
     <div class="card">
       <div class="row">
         <label for="cfg-cdp">
-          <span>注入 CDP 调试端口</span>
-          <small>写入主进程入口，任意启动方式均生效</small>
+          <span id="lbl-cfg-cdp">注入 CDP 调试端口</span>
+          <small id="desc-cfg-cdp">写入主进程入口，任意启动方式均生效</small>
         </label>
         <input id="cfg-cdp" type="checkbox" />
       </div>
       <div class="row">
         <label for="cfg-cn">
-          <span>同时注入中文汉化</span>
-          <small>默认关闭，使用 Silas-02/antigravity-desktop-cn</small>
+          <span id="lbl-cfg-cn">同时注入中文汉化</span>
+          <small id="desc-cfg-cn">默认关闭，使用 Silas-02/antigravity-desktop-cn</small>
         </label>
         <input id="cfg-cn" type="checkbox" />
       </div>
       <div class="row">
         <label for="cfg-pull">
-          <span>自动更新上游汉化</span>
-          <small>注入前拉取最新汉化，断网时沿用本地缓存</small>
+          <span id="lbl-cfg-pull">自动更新上游汉化</span>
+          <small id="desc-cfg-pull">注入前拉取最新汉化，断网时沿用本地缓存</small>
         </label>
         <input id="cfg-pull" type="checkbox" />
       </div>
       <div class="row">
         <label for="cfg-auto">
-          <span>自动修复并重启</span>
-          <small>检测到未注入时自动修复，对话进行中会自动延后</small>
+          <span id="lbl-cfg-auto">自动修复并重启</span>
+          <small id="desc-cfg-auto">检测到未注入时自动修复，对话进行中会自动延后</small>
         </label>
         <input id="cfg-auto" type="checkbox" />
       </div>
@@ -207,30 +211,30 @@
       <div class="cfg-extra">
         <div class="grid">
           <div class="field">
-            <label for="cfg-port">CDP 端口</label>
+            <label for="cfg-port" id="lbl-cfg-port">CDP 端口</label>
             <input id="cfg-port" type="number" min="1" max="65535" placeholder="留空随机" />
           </div>
           <div class="field">
-            <label for="cfg-brand">汉化标题模式</label>
+            <label for="cfg-brand" id="lbl-cfg-brand">汉化标题模式</label>
             <select id="cfg-brand">
-              <option value="english">保留 Antigravity 英文</option>
-              <option value="hidden">隐藏标题</option>
+              <option value="english" id="opt-brand-en">保留 Antigravity 英文</option>
+              <option value="hidden" id="opt-brand-hidden">隐藏标题</option>
             </select>
           </div>
         </div>
         <div class="row">
           <label for="cfg-cn-monitor">
-            <span>附带上游用量胶囊</span>
-            <small>默认关闭，勾选后同时安装上游自带的用量胶囊</small>
+            <span id="lbl-cfg-monitor">附带上游用量胶囊</span>
+            <small id="desc-cfg-monitor">默认关闭，勾选后同时安装上游自带的用量胶囊</small>
           </label>
           <input id="cfg-cn-monitor" type="checkbox" />
         </div>
         <div class="field">
-          <label for="cfg-cn-dir">本地汉化目录</label>
+          <label for="cfg-cn-dir" id="lbl-cfg-cn-dir">本地汉化目录</label>
           <input id="cfg-cn-dir" type="text" placeholder="留空自动管理" />
         </div>
         <div class="field">
-          <label for="cfg-install-dir">Antigravity 安装目录</label>
+          <label for="cfg-install-dir" id="lbl-cfg-install-dir">Antigravity 安装目录</label>
           <input id="cfg-install-dir" type="text" placeholder="留空自动检测" />
         </div>
       </div>
@@ -249,6 +253,172 @@
   <script>
     const TOKEN = '__SIDECAR_TOKEN__';
     const $ = (id) => document.getElementById(id);
+    const LANG_STORAGE_KEY = 'agy-cdp-keeper-lang';
+
+    const I18N = {
+      zh: {
+        docTitle: 'AGY CDP Keeper · 自动注入',
+        uiTitle: 'AGY CDP 自动注入',
+        loading: '正在读取客户端状态…',
+        loadFailed: '读取状态失败：',
+        missingInstallDir: '未找到安装目录',
+        langBtn: 'EN',
+        refreshBtn: '刷新',
+        stVerLabel: '客户端版本',
+        stCdpLabel: 'CDP 调试端口',
+        stCnLabel: '中文汉化',
+        stPortLabel: '运行端口 / 对话',
+        verUnknown: '未知版本',
+        verMissing: '未安装',
+        cdpEnabledPort: (p) => `已启用 (${p})`,
+        cdpEnabledRandom: '已启用 (随机)',
+        cdpNotPatched: '未注入',
+        cdpNoAnchor: '锚点不可用',
+        cnLocalized: '已汉化',
+        cnNotLocalized: '未汉化',
+        portOff: '未开启',
+        sessUnknown: '未知',
+        sessActive: (n) => `${n} 进行中`,
+        applyBtn: '立即注入并重启',
+        restoreBtn: '还原官方原版',
+        resetFuseBtn: '允许再次自动修复',
+        bannerFuse: '当前版本上次自动修复失败，为防止反复重启已自动暂停。查看日志排查后，可手动点「立即注入并重启」，或点「允许再次自动修复」解除暂停。',
+        bannerActive: '检测到客户端缺少补丁，但当前有对话正在运行，已延后等待空闲再处理。',
+        cfgCdpLabel: '注入 CDP 调试端口',
+        cfgCdpDesc: '写入主进程入口，任意启动方式均生效',
+        cfgCnLabel: '同时注入中文汉化',
+        cfgCnDesc: '默认关闭，使用 Silas-02/antigravity-desktop-cn',
+        cfgPullLabel: '自动更新上游汉化',
+        cfgPullDesc: '注入前拉取最新汉化，断网时沿用本地缓存',
+        cfgAutoLabel: '自动修复并重启',
+        cfgAutoDesc: '检测到未注入时自动修复，对话进行中会自动延后',
+        cfgPortLabel: 'CDP 端口',
+        cfgPortPh: '留空随机',
+        cfgBrandLabel: '汉化标题模式',
+        optBrandEn: '保留 Antigravity 英文',
+        optBrandHidden: '隐藏标题',
+        cfgMonitorLabel: '附带上游用量胶囊',
+        cfgMonitorDesc: '默认关闭，勾选后同时安装上游自带的用量胶囊',
+        cfgCnDirLabel: '本地汉化目录',
+        cfgCnDirPh: '留空自动管理',
+        cfgInstallDirLabel: 'Antigravity 安装目录',
+        cfgInstallDirPh: '留空自动检测',
+        logSummaryDefault: '最近一次执行记录与日志',
+        logSummaryRun: (r) => `最近执行：${r.action} · ${r.ok ? '成功' : '失败'}（${r.at}）`,
+        logEmpty: '暂无执行日志',
+        toastSaved: '已自动保存',
+        toastApplying: '已在后台启动注入进程，客户端即将退出并重启…',
+        toastRestoring: '已在后台启动还原进程，客户端即将恢复原版并重启…',
+        toastFuseReset: '已解除暂停，当前版本可再次自动修复',
+      },
+      en: {
+        docTitle: 'AGY CDP Keeper',
+        uiTitle: 'AGY CDP Keeper',
+        loading: 'Checking Antigravity status…',
+        loadFailed: 'Failed to load status: ',
+        missingInstallDir: 'Antigravity install directory not found',
+        langBtn: '中文',
+        refreshBtn: 'Refresh',
+        stVerLabel: 'Client Version',
+        stCdpLabel: 'CDP Debug Port',
+        stCnLabel: 'Chinese Localization',
+        stPortLabel: 'Active Port / Sessions',
+        verUnknown: 'Unknown',
+        verMissing: 'Not Found',
+        cdpEnabledPort: (p) => `Enabled (${p})`,
+        cdpEnabledRandom: 'Enabled (Random)',
+        cdpNotPatched: 'Not Patched',
+        cdpNoAnchor: 'Anchor Missing',
+        cnLocalized: 'Localized',
+        cnNotLocalized: 'Not Localized',
+        portOff: 'Off',
+        sessUnknown: 'Unknown',
+        sessActive: (n) => `${n} active`,
+        applyBtn: 'Apply & Restart',
+        restoreBtn: 'Restore Stock',
+        resetFuseBtn: 'Re-enable Auto-Repair',
+        bannerFuse: 'Auto-repair paused for this client version after a failed attempt. Check the log below, then click "Apply & Restart" or "Re-enable Auto-Repair".',
+        bannerActive: 'Patch missing, but active conversations are running. Auto-restart is deferred until idle.',
+        cfgCdpLabel: 'Inject CDP Debug Port',
+        cfgCdpDesc: 'Patches dist/main.js so debugging works regardless of how Antigravity is launched',
+        cfgCnLabel: 'Include Chinese Localization',
+        cfgCnDesc: 'Off by default; uses Silas-02/antigravity-desktop-cn',
+        cfgPullLabel: 'Auto-Update Localization',
+        cfgPullDesc: 'Pulls latest dictionaries before patching; falls back to local cache offline',
+        cfgAutoLabel: 'Auto-Repair & Restart',
+        cfgAutoDesc: 'Automatically re-applies missing patches and waits if chats are running',
+        cfgPortLabel: 'CDP Port',
+        cfgPortPh: 'Blank = random',
+        cfgBrandLabel: 'Title Mode',
+        optBrandEn: 'Keep "Antigravity"',
+        optBrandHidden: 'Hide title',
+        cfgMonitorLabel: 'Include Upstream Quota Pill',
+        cfgMonitorDesc: 'Off by default; enables the quota pill bundled in the localization repo',
+        cfgCnDirLabel: 'Local Localization Directory',
+        cfgCnDirPh: 'Blank = managed automatically',
+        cfgInstallDirLabel: 'Antigravity Install Directory',
+        cfgInstallDirPh: 'Blank = auto-detect',
+        logSummaryDefault: 'Last Execution Log',
+        logSummaryRun: (r) => `Last run: ${r.action} · ${r.ok ? 'OK' : 'Failed'} (${r.at})`,
+        logEmpty: 'No execution logs yet',
+        toastSaved: 'Saved',
+        toastApplying: 'Worker started in background. Antigravity will exit and restart shortly…',
+        toastRestoring: 'Restore started in background. Antigravity will revert and restart shortly…',
+        toastFuseReset: 'Auto-repair re-enabled for the current version',
+      },
+    };
+
+    function detectInitialLang() {
+      try {
+        const saved = localStorage.getItem(LANG_STORAGE_KEY);
+        if (saved === 'zh' || saved === 'en') return saved;
+      } catch {}
+      return /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
+    }
+
+    let currentLang = detectInitialLang();
+    let lastSnapshot = null;
+    const t = () => I18N[currentLang] || I18N.en;
+
+    function applyStaticTranslations() {
+      const m = t();
+      document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
+      document.title = m.docTitle;
+      $('ui-title').textContent = m.uiTitle;
+      $('lang-btn').textContent = m.langBtn;
+      $('refresh-btn').textContent = m.refreshBtn;
+      $('lbl-st-ver').textContent = m.stVerLabel;
+      $('lbl-st-cdp').textContent = m.stCdpLabel;
+      $('lbl-st-cn').textContent = m.stCnLabel;
+      $('lbl-st-port').textContent = m.stPortLabel;
+      $('apply-btn').textContent = m.applyBtn;
+      $('restore-btn').textContent = m.restoreBtn;
+      $('reset-fuse-btn').textContent = m.resetFuseBtn;
+      $('lbl-cfg-cdp').textContent = m.cfgCdpLabel;
+      $('desc-cfg-cdp').textContent = m.cfgCdpDesc;
+      $('lbl-cfg-cn').textContent = m.cfgCnLabel;
+      $('desc-cfg-cn').textContent = m.cfgCnDesc;
+      $('lbl-cfg-pull').textContent = m.cfgPullLabel;
+      $('desc-cfg-pull').textContent = m.cfgPullDesc;
+      $('lbl-cfg-auto').textContent = m.cfgAutoLabel;
+      $('desc-cfg-auto').textContent = m.cfgAutoDesc;
+      $('lbl-cfg-port').textContent = m.cfgPortLabel;
+      $('cfg-port').placeholder = m.cfgPortPh;
+      $('lbl-cfg-brand').textContent = m.cfgBrandLabel;
+      $('opt-brand-en').textContent = m.optBrandEn;
+      $('opt-brand-hidden').textContent = m.optBrandHidden;
+      $('lbl-cfg-monitor').textContent = m.cfgMonitorLabel;
+      $('desc-cfg-monitor').textContent = m.cfgMonitorDesc;
+      $('lbl-cfg-cn-dir').textContent = m.cfgCnDirLabel;
+      $('cfg-cn-dir').placeholder = m.cfgCnDirPh;
+      $('lbl-cfg-install-dir').textContent = m.cfgInstallDirLabel;
+      $('cfg-install-dir').placeholder = m.cfgInstallDirPh;
+      if (!lastSnapshot) {
+        $('install-dir').textContent = m.loading;
+        $('log-summary').textContent = m.logSummaryDefault;
+        $('last-log').textContent = m.logEmpty;
+      }
+    }
 
     function resolveToken() {
       const injected = window.__ANTIGRAVITY_SIDECAR_CONFIG__;
@@ -330,48 +500,54 @@
       };
     }
 
+    function renderSnapshot(data, syncForm = true) {
+      const m = t();
+      const { status, config, state, autoTrigger, activeSessions, lastLog, workerBusy } = data;
+      $('install-dir').textContent = status.installDir || m.missingInstallDir;
+      setPill('st-ver', status.version || (status.exists ? m.verUnknown : m.verMissing), status.exists ? '' : 'err');
+      setPill(
+        'st-cdp',
+        status.cdpPatched
+          ? (status.cdpPort > 0 ? m.cdpEnabledPort(status.cdpPort) : m.cdpEnabledRandom)
+          : status.anchorOk ? m.cdpNotPatched : m.cdpNoAnchor,
+        status.cdpPatched ? 'ok' : status.anchorOk ? 'warn' : 'err',
+      );
+      setPill(
+        'st-cn',
+        status.cnPatched ? m.cnLocalized : m.cnNotLocalized,
+        status.cnPatched ? 'ok' : config.cnLocalizationEnabled ? 'warn' : '',
+      );
+      const activeTxt = activeSessions == null ? m.sessUnknown : m.sessActive(activeSessions);
+      setPill('st-port', `${status.activePort ?? m.portOff} / ${activeTxt}`, status.activePort ? 'ok' : 'warn');
+
+      const banner = $('fuse-banner');
+      if (autoTrigger?.reason === 'fuse-tripped') {
+        banner.textContent = m.bannerFuse;
+        banner.classList.add('show');
+        $('reset-fuse-btn').hidden = false;
+      } else if (autoTrigger?.reason === 'active-sessions') {
+        banner.textContent = m.bannerActive;
+        banner.classList.add('show');
+        $('reset-fuse-btn').hidden = true;
+      } else {
+        banner.classList.remove('show');
+        $('reset-fuse-btn').hidden = true;
+      }
+
+      $('log-summary').textContent = state?.lastRun ? m.logSummaryRun(state.lastRun) : m.logSummaryDefault;
+      $('last-log').textContent = lastLog || m.logEmpty;
+      $('apply-btn').disabled = workerBusy || !status.exists;
+      $('restore-btn').disabled = workerBusy || !status.exists;
+      if (syncForm) fillConfig(config);
+    }
+
     async function loadStatus(syncForm = true) {
       try {
         const data = await api('/api/status');
-        const { status, config, state, autoTrigger, activeSessions, lastLog, workerBusy } = data;
-        $('install-dir').textContent = status.installDir || '未找到安装目录';
-        setPill('st-ver', status.version || (status.exists ? '未知版本' : '未安装'), status.exists ? '' : 'err');
-        setPill(
-          'st-cdp',
-          status.cdpPatched ? (status.cdpPort > 0 ? `已启用 (${status.cdpPort})` : '已启用 (随机)') : status.anchorOk ? '未注入' : '锚点不可用',
-          status.cdpPatched ? 'ok' : status.anchorOk ? 'warn' : 'err',
-        );
-        setPill(
-          'st-cn',
-          status.cnPatched ? '已汉化' : '未汉化',
-          status.cnPatched ? 'ok' : config.cnLocalizationEnabled ? 'warn' : '',
-        );
-        const activeTxt = activeSessions == null ? '未知' : `${activeSessions} 进行中`;
-        setPill('st-port', `${status.activePort ?? '未开启'} / ${activeTxt}`, status.activePort ? 'ok' : 'warn');
-
-        const banner = $('fuse-banner');
-        if (autoTrigger?.reason === 'fuse-tripped') {
-          banner.textContent = '当前版本上次自动修复失败，为防止反复重启已自动暂停。查看日志排查后，可手动点「立即注入并重启」，或点「允许再次自动修复」解除暂停。';
-          banner.classList.add('show');
-          $('reset-fuse-btn').hidden = false;
-        } else if (autoTrigger?.reason === 'active-sessions') {
-          banner.textContent = '检测到客户端缺少补丁，但当前有对话正在运行，已延后等待空闲再处理。';
-          banner.classList.add('show');
-          $('reset-fuse-btn').hidden = true;
-        } else {
-          banner.classList.remove('show');
-          $('reset-fuse-btn').hidden = true;
-        }
-
-        if (state?.lastRun) {
-          $('log-summary').textContent = `最近执行：${state.lastRun.action} · ${state.lastRun.ok ? '成功' : '失败'}（${state.lastRun.at}）`;
-        }
-        $('last-log').textContent = lastLog || '暂无执行日志';
-        $('apply-btn').disabled = workerBusy || !status.exists;
-        $('restore-btn').disabled = workerBusy || !status.exists;
-        if (syncForm) fillConfig(config);
+        lastSnapshot = data;
+        renderSnapshot(data, syncForm);
       } catch (e) {
-        $('install-dir').textContent = '读取状态失败：' + e.message;
+        $('install-dir').textContent = t().loadFailed + e.message;
         setToast(e.message, 'err');
         throw e;
       }
@@ -394,7 +570,7 @@
         .catch(() => {})
         .then(async () => {
           await api('/api/config', 'POST', payload);
-          if (!silent) setToast('已自动保存', 'ok');
+          if (!silent) setToast(t().toastSaved, 'ok');
         });
       saveQueue = job;
       return job;
@@ -419,12 +595,20 @@
       });
     }
 
+    $('lang-btn').addEventListener('click', () => {
+      currentLang = currentLang === 'zh' ? 'en' : 'zh';
+      try {
+        localStorage.setItem(LANG_STORAGE_KEY, currentLang);
+      } catch {}
+      applyStaticTranslations();
+      if (lastSnapshot) renderSnapshot(lastSnapshot, false);
+    });
     $('refresh-btn').addEventListener('click', () => loadStatus(true).catch(() => {}));
     $('apply-btn').addEventListener('click', async () => {
       try {
         await persistConfig({ silent: true });
         await api('/api/apply', 'POST', {});
-        setToast('已在后台启动注入进程，客户端即将退出并重启…', 'ok');
+        setToast(t().toastApplying, 'ok');
       } catch (e) {
         setToast(e.message, 'err');
       }
@@ -432,7 +616,7 @@
     $('restore-btn').addEventListener('click', async () => {
       try {
         await api('/api/restore', 'POST', {});
-        setToast('已在后台启动还原进程，客户端即将恢复原版并重启…', 'ok');
+        setToast(t().toastRestoring, 'ok');
       } catch (e) {
         setToast(e.message, 'err');
       }
@@ -440,13 +624,14 @@
     $('reset-fuse-btn').addEventListener('click', async () => {
       try {
         await api('/api/reset-fuse', 'POST', {});
-        setToast('已解除暂停，当前版本可再次自动修复', 'ok');
+        setToast(t().toastFuseReset, 'ok');
         await loadStatus(false);
       } catch (e) {
         setToast(e.message, 'err');
       }
     });
 
+    applyStaticTranslations();
     loadStatus(true).catch(() => {});
   </script>
 </body>
