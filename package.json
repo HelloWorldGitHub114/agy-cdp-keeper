@@ -1,6 +1,6 @@
 {
   "name": "agy-cdp-keeper",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": false,
   "type": "module",
   "description": "Automatically injects the local CDP remote debugging port switch into Antigravity after updates, with optional upstream Chinese localization sync.",

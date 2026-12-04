@@ -29,6 +29,7 @@
       }
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
       padding: 14px;
@@ -41,6 +42,7 @@
     .head-actions { display: flex; align-items: center; gap: 6px; flex: none; }
     .title { font-size: 15px; font-weight: 600; margin: 0; }
     .sub { color: var(--muted); font-size: 11.5px; word-break: break-all; }
+    .sub:empty { display: none; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -110,6 +112,7 @@
       flex-direction: column;
       gap: 9px;
     }
+    .extra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
     pre {
       margin: 6px 0 0;
       padding: 8px;
@@ -193,7 +196,7 @@
         </label>
         <input id="cfg-cn" type="checkbox" />
       </div>
-      <div class="row">
+      <div class="row cn-only">
         <label for="cfg-pull">
           <span id="lbl-cfg-pull">自动更新上游汉化</span>
           <small id="desc-cfg-pull">注入前拉取最新汉化，断网时沿用本地缓存</small>
@@ -209,12 +212,12 @@
       </div>
 
       <div class="cfg-extra">
-        <div class="grid">
+        <div class="extra-grid">
           <div class="field">
             <label for="cfg-port" id="lbl-cfg-port">CDP 端口</label>
             <input id="cfg-port" type="number" min="1" max="65535" placeholder="留空随机" />
           </div>
-          <div class="field">
+          <div class="field cn-only">
             <label for="cfg-brand" id="lbl-cfg-brand">汉化标题模式</label>
             <select id="cfg-brand">
               <option value="english" id="opt-brand-en">保留 Antigravity 英文</option>
@@ -222,14 +225,14 @@
             </select>
           </div>
         </div>
-        <div class="row">
+        <div class="row cn-only">
           <label for="cfg-cn-monitor">
             <span id="lbl-cfg-monitor">附带上游用量胶囊</span>
             <small id="desc-cfg-monitor">默认关闭，勾选后同时安装上游自带的用量胶囊</small>
           </label>
           <input id="cfg-cn-monitor" type="checkbox" />
         </div>
-        <div class="field">
+        <div class="field cn-only">
           <label for="cfg-cn-dir" id="lbl-cfg-cn-dir">本地汉化目录</label>
           <input id="cfg-cn-dir" type="text" placeholder="留空自动管理" />
         </div>
@@ -412,8 +415,8 @@
       $('lbl-cfg-cn-dir').textContent = m.cfgCnDirLabel;
       $('cfg-cn-dir').placeholder = m.cfgCnDirPh;
       $('lbl-cfg-install-dir').textContent = m.cfgInstallDirLabel;
-      $('cfg-install-dir').placeholder = m.cfgInstallDirPh;
       if (!lastSnapshot) {
+        $('cfg-install-dir').placeholder = m.cfgInstallDirPh;
         $('install-dir').textContent = m.loading;
         $('log-summary').textContent = m.logSummaryDefault;
         $('last-log').textContent = m.logEmpty;
@@ -473,6 +476,13 @@
       el.className = `v ${cls || ''}`.trim();
     }
 
+    function syncCnVisibility() {
+      const showCn = $('cfg-cn').checked;
+      document.querySelectorAll('.cn-only').forEach((el) => {
+        el.hidden = !showCn;
+      });
+    }
+
     function fillConfig(cfg) {
       $('cfg-cdp').checked = Boolean(cfg.cdpPatchEnabled);
       $('cfg-cn').checked = Boolean(cfg.cnLocalizationEnabled);
@@ -483,6 +493,7 @@
       $('cfg-cn-monitor').checked = Boolean(cfg.cnContextMonitorEnabled);
       $('cfg-cn-dir').value = cfg.cnRepoDir || '';
       $('cfg-install-dir').value = cfg.installDir || '';
+      syncCnVisibility();
     }
 
     function readConfigForm() {
@@ -503,7 +514,8 @@
     function renderSnapshot(data, syncForm = true) {
       const m = t();
       const { status, config, state, autoTrigger, activeSessions, lastLog, workerBusy } = data;
-      $('install-dir').textContent = status.installDir || m.missingInstallDir;
+      $('install-dir').textContent = status.exists ? '' : m.missingInstallDir;
+      $('cfg-install-dir').placeholder = status.installDir || m.cfgInstallDirPh;
       setPill('st-ver', status.version || (status.exists ? m.verUnknown : m.verMissing), status.exists ? '' : 'err');
       setPill(
         'st-cdp',
@@ -585,6 +597,7 @@
 
     for (const id of ['cfg-cdp', 'cfg-cn', 'cfg-pull', 'cfg-auto', 'cfg-cn-monitor', 'cfg-brand']) {
       $(id).addEventListener('change', () => {
+        if (id === 'cfg-cn') syncCnVisibility();
         persistConfig().catch((e) => setToast(e.message, 'err'));
       });
     }
