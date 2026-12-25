@@ -1,9 +1,8 @@
-// 脱离宿主运行的独立工作子进程：先安全退出 Antigravity，再按需更新汉化与写入 CDP 补丁，最后兜底重拉起。
+// 脱离宿主运行的独立工作子进程：先安全退出 Antigravity，再写入 CDP 补丁或还原原包，最后兜底重拉起。
 import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   closeSync,
-  cpSync,
   existsSync,
   mkdirSync,
   openSync,
@@ -118,136 +117,9 @@ async function stopHostProcess(processName, asarPath, logFile) {
   throw new Error('等待 app.asar 释放超时，可能有残余进程未退出');
 }
 
-function gitCmd(cwd, args, timeoutMs = 15000) {
-  return spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    timeout: timeoutMs,
-    windowsHide: true,
-    env: {
-      ...process.env,
-      GIT_HTTP_LOW_SPEED_LIMIT: '1000',
-      GIT_HTTP_LOW_SPEED_TIME: '8',
-      GIT_TERMINAL_PROMPT: '0',
-    },
-  });
-}
-
-function syncUpstreamCnRepo({ repoDir, repoUrl, autoPull }, logFile) {
-  if (!existsSync(repoDir)) {
-    appendLog(logFile, `本地汉化仓库不存在，正在克隆 ${repoUrl} -> ${repoDir}`);
-    mkdirSync(join(repoDir, '..'), { recursive: true });
-    const cloned = spawnSync('git', ['clone', '--depth', '1', repoUrl, repoDir], {
-      encoding: 'utf8',
-      timeout: 25000,
-      windowsHide: true,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    });
-    if (cloned.status !== 0) {
-      throw new Error(`克隆汉化仓库失败：${(cloned.stderr || '').trim() || cloned.error?.message || '未知错误'}`);
-    }
-    return;
-  }
-
-  if (!autoPull || !existsSync(join(repoDir, '.git'))) {
-    appendLog(logFile, `使用本地汉化目录（跳过远程拉取）：${repoDir}`);
-    return;
-  }
-
-  appendLog(logFile, '正在从上游拉取最新汉化更新（最多等待 12 秒）...');
-  const fetched = gitCmd(repoDir, ['fetch', 'origin', 'main'], 12000);
-  if (fetched.status !== 0) {
-    const reason = (fetched.stderr || '').trim().split('\n').pop() || fetched.error?.code || '连接超时';
-    appendLog(logFile, `拉取上游失败（${reason}），已降级使用本地现有汉化脚本`);
-    return;
-  }
-
-  const incoming = gitCmd(repoDir, ['log', '--oneline', 'HEAD..origin/main'], 5000).stdout.trim();
-  if (!incoming) {
-    appendLog(logFile, '上游汉化已是最新版本');
-    return;
-  }
-
-  const dirty = gitCmd(repoDir, ['status', '--porcelain', '--untracked-files=no'], 5000).stdout.trim();
-  if (dirty) {
-    appendLog(logFile, `本地汉化目录有未提交改动，跳过合并以防冲突：\n${dirty}`);
-    return;
-  }
-
-  const merged = gitCmd(repoDir, ['merge', '--ff-only', 'origin/main'], 8000);
-  if (merged.status !== 0) {
-    appendLog(logFile, `快进合并上游失败，改用本地版本：${(merged.stderr || '').trim()}`);
-    return;
-  }
-  appendLog(logFile, `已更新上游汉化提交：\n${incoming}`);
-}
-
-function runCnLocalization({ config, dataDir, installDir }, logFile) {
-  const repoDir = config.cnRepoDir || join(dataDir, 'cn-repo');
-  syncUpstreamCnRepo(
-    { repoDir, repoUrl: config.cnRepoUrl, autoPull: config.cnAutoPull },
-    logFile,
-  );
-
-  const engineSrc = join(repoDir, 'localization_engine.js');
-  const dictsSrc = join(repoDir, 'dicts');
-  if (!existsSync(engineSrc) || !existsSync(dictsSrc)) {
-    throw new Error(`汉化仓库缺少 localization_engine.js 或 dicts/：${repoDir}`);
-  }
-
-  // 仅拷贝汉化引擎和词典至临时暂存区，避免修改上游 git 工作区，也不引入其它附带脚本
-  const stageDir = join(dataDir, '_stage');
-  rmSync(stageDir, { recursive: true, force: true });
-  mkdirSync(stageDir, { recursive: true });
-  try {
-    // 插件根目录 package.json 声明了 type=module，这里显式写入 commonjs 避免上游脚本被按 ESM 解析
-    writeFileSync(join(stageDir, 'package.json'), '{"type":"commonjs"}\n', 'utf8');
-    cpSync(engineSrc, join(stageDir, 'localization_engine.js'));
-    cpSync(dictsSrc, join(stageDir, 'dicts'), { recursive: true });
-    const monitorSrc = join(repoDir, 'context_monitor.js');
-    const engineArgs = [
-      join(stageDir, 'localization_engine.js'),
-      '--no-kill',
-      '--brand-title',
-      config.cnBrandTitle || 'english',
-      '--install-dir',
-      installDir,
-    ];
-    if (config.cnContextMonitorEnabled && existsSync(monitorSrc)) {
-      cpSync(monitorSrc, join(stageDir, 'context_monitor.js'));
-      engineArgs.push('--context-monitor');
-    }
-
-    const engineEnv = { ...process.env, ELECTRON_NO_ASAR: '1' };
-    if (process.versions?.electron) {
-      engineEnv.ELECTRON_RUN_AS_NODE = '1';
-    }
-
-    appendLog(logFile, '正在执行汉化注入（--no-kill）...');
-    const res = spawnSync(
-      process.execPath,
-      engineArgs,
-      {
-        cwd: stageDir,
-        encoding: 'utf8',
-        timeout: 60000,
-        windowsHide: true,
-        env: engineEnv,
-      },
-    );
-    const out = [res.stdout, res.stderr].filter(Boolean).join('\n').trim();
-    if (out) appendLog(logFile, out.slice(-2000));
-    if (res.status !== 0) {
-      throw new Error(`汉化脚本退出异常（exit=${res.status}）`);
-    }
-  } finally {
-    rmSync(stageDir, { recursive: true, force: true });
-  }
-}
-
 export async function runWorkerJob(job) {
   const startedAt = Date.now();
-  const { dataDir, config, action = 'apply', needCdp = true, needCn = false, noRelaunch = false } = job;
+  const { dataDir, config, action = 'apply', needCdp = true, noRelaunch = false } = job;
   const logFile = join(dataDir, 'last-run.log');
   const lockFile = join(dataDir, 'worker.lock');
 
@@ -282,24 +154,18 @@ export async function runWorkerJob(job) {
     if (action === 'restore') {
       const res = restoreBackupAsar(layout.asarPath);
       appendLog(logFile, `已还原客户端原包（方式：${res.method}，changed=${res.changed}）`);
-    } else {
-      if (needCn) {
-        runCnLocalization({ config, dataDir, installDir: layout.installDir }, logFile);
-      }
-      if (needCdp) {
-        const res = patchCdpInAsar(layout.asarPath, { port: Number(config.cdpPort) || 0 });
-        appendLog(logFile, res.changed ? `已写入 CDP 调试端口补丁（port=${config.cdpPort || 0}）` : 'CDP 端口补丁已存在');
-      }
+    } else if (needCdp) {
+      const res = patchCdpInAsar(layout.asarPath, { port: Number(config.cdpPort) || 0 });
+      appendLog(logFile, res.changed ? `已写入 CDP 调试端口补丁（port=${config.cdpPort || 0}）` : 'CDP 端口补丁已存在');
     }
 
     const after = inspectInstall(layout.installDir, { portFile });
-    appendLog(logFile, `落盘校验：cdpPatched=${after.cdpPatched}, cnPatched=${after.cnPatched}`);
+    appendLog(logFile, `落盘校验：cdpPatched=${after.cdpPatched}`);
     ok = true;
   } catch (error) {
     errMsg = error instanceof Error ? error.message : String(error);
     appendLog(logFile, `执行失败：${errMsg}`);
   } finally {
-    rmSync(join(dataDir, '_stage'), { recursive: true, force: true });
     rmSync(lockFile, { force: true });
 
     // 安全闸 #3：无论成功或失败，只要原本运行着就兜底重新拉起客户端，防止把用户晾在桌面

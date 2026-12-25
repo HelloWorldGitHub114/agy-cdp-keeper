@@ -19,7 +19,6 @@ process.noAsar = true;
 
 export const CDP_MARK_START = '/*AGY_CDP_PORT*/';
 export const CDP_MARK_END = '/*AGY_CDP_PORT_END*/';
-export const CN_MARK_START = "'__ANTIGRAVITY_CHINESE_LOCALIZATION_START__';";
 
 // 锚点必须早于 app ready 执行，appendSwitch('remote-debugging-port') 才能生效
 const MAIN_ANCHOR = 'const electron_1 = require("electron");';
@@ -208,7 +207,7 @@ function rewriteMainJs(asarPath, nextSrc) {
 }
 
 /**
- * 检验当前 Antigravity 安装目录与 app.asar 的补丁及汉化状态（纯只读）。
+ * 检验当前 Antigravity 安装目录与 app.asar 的 CDP 补丁状态（纯只读）。
  */
 export function inspectInstall(overrideDir = '', { portFile = defaultActivePortPath(), env = process.env, platform = process.platform } = {}) {
   const layout = resolveInstallLayout(overrideDir, env, platform);
@@ -236,7 +235,6 @@ export function inspectInstall(overrideDir = '', { portFile = defaultActivePortP
       anchorOk: false,
       cdpPatched: false,
       cdpPort: null,
-      cnPatched: false,
       hasBackup,
       activePort,
     };
@@ -245,7 +243,6 @@ export function inspectInstall(overrideDir = '', { portFile = defaultActivePortP
   const st = statSync(layout.asarPath);
   const parsed = parseAsar(readFileSync(layout.asarPath));
   const mainSrc = readAsarFile(parsed, 'dist/main.js') || '';
-  const preloadSrc = readAsarFile(parsed, 'dist/preload.js') || '';
 
   const baseMain = mainSrc.replace(CDP_BLOCK_RE, '');
   const firstIdx = baseMain.indexOf(MAIN_ANCHOR);
@@ -253,7 +250,6 @@ export function inspectInstall(overrideDir = '', { portFile = defaultActivePortP
   const cdpPatched = mainSrc.includes(CDP_MARK_START);
   const portMatch = mainSrc.match(/appendSwitch\('remote-debugging-port','(\d+)'\)/);
   const cdpPort = portMatch ? Number(portMatch[1]) : null;
-  const cnPatched = preloadSrc.includes(CN_MARK_START);
   const fingerprint = `${version || 'unknown'}:${st.size}:${Math.trunc(st.mtimeMs)}`;
 
   return {
@@ -266,7 +262,6 @@ export function inspectInstall(overrideDir = '', { portFile = defaultActivePortP
     anchorOk,
     cdpPatched,
     cdpPort,
-    cnPatched,
     hasBackup,
     activePort,
   };

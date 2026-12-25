@@ -212,11 +212,10 @@ export async function createPatchSidecarServer({
           const config = loadConfig(dataDir);
           const action = path === '/api/restore' ? 'restore' : 'apply';
           const needCdp = action === 'apply' ? Boolean(config.cdpPatchEnabled) : false;
-          const needCn = action === 'apply' ? Boolean(config.cnLocalizationEnabled) : false;
-          if (action === 'apply' && !needCdp && !needCn) {
-            return sendJson(res, 400, { error: '请先至少启用 CDP 调试端口或中文汉化中的一项' }, reqOrigin);
+          if (action === 'apply' && !needCdp) {
+            return sendJson(res, 400, { error: '请先启用 CDP 调试端口注入' }, reqOrigin);
           }
-          spawnDetachedWorker({ dataDir, config, action, needCdp, needCn });
+          spawnDetachedWorker({ dataDir, config, action, needCdp });
           return sendJson(res, 202, { ok: true, started: true, action }, reqOrigin);
         }
         return sendJson(res, 404, { error: '未知接口' }, reqOrigin);
@@ -255,7 +254,6 @@ export async function createPatchSidecarServer({
             config,
             action: 'apply',
             needCdp: autoTrigger.needCdp,
-            needCn: autoTrigger.needCn,
           });
           return;
         }

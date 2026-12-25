@@ -13,20 +13,19 @@ import {
   restoreBackupAsar,
   unpatchCdpInAsar,
 } from '../sidecars/patch/lib/asar-patch.mjs';
-import { evaluateAutoTrigger } from '../sidecars/patch/lib/guard.mjs';
+import { evaluateAutoTrigger, loadConfig, saveConfig } from '../sidecars/patch/lib/guard.mjs';
 import { countRunningSessions } from '../sidecars/patch/lib/ls-activity.mjs';
 import { createPatchSidecarServer } from '../sidecars/patch/main.mjs';
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
-function createSyntheticInstall(root, { mainSrc, preloadSrc = 'console.log("preload");\n', version = '44.9.1', withBak = false } = {}) {
+function createSyntheticInstall(root, { mainSrc, version = '44.9.1', withBak = false } = {}) {
   const resDir = join(root, 'resources');
   mkdirSync(resDir, { recursive: true });
   writeFileSync(join(root, 'version'), `${version}\n`, 'utf8');
   writeFileSync(join(root, 'Antigravity.exe'), '', 'utf8');
 
   const mainBuf = Buffer.from(mainSrc, 'utf8');
-  const preloadBuf = Buffer.from(preloadSrc, 'utf8');
   const header = {
     files: {
       dist: {
@@ -36,17 +35,12 @@ function createSyntheticInstall(root, { mainSrc, preloadSrc = 'console.log("prel
             size: mainBuf.length,
             integrity: { algorithm: 'SHA256', hash: sha256(mainBuf), blockSize: 4194304, blocks: [sha256(mainBuf)] },
           },
-          'preload.js': {
-            offset: String(mainBuf.length),
-            size: preloadBuf.length,
-            integrity: { algorithm: 'SHA256', hash: sha256(preloadBuf), blockSize: 4194304, blocks: [sha256(preloadBuf)] },
-          },
         },
       },
     },
   };
   const asarPath = join(resDir, 'app.asar');
-  const rawAsar = buildAsar(header, Buffer.concat([mainBuf, preloadBuf]));
+  const rawAsar = buildAsar(header, mainBuf);
   writeFileSync(asarPath, rawAsar);
   if (withBak) writeFileSync(`${asarPath}.bak`, rawAsar);
   return { asarPath };
@@ -65,7 +59,6 @@ test('synthetic ASAR patch, idempotency, unpatch, backup restore, and anchor che
   assert.equal(before.version, '44.9.1');
   assert.equal(before.anchorOk, true);
   assert.equal(before.cdpPatched, false);
-  assert.equal(before.cnPatched, false);
   assert.equal(before.hasBackup, true);
 
   // 首次写入 CDP 补丁 + 幂等重跑
@@ -106,44 +99,55 @@ test('synthetic ASAR patch, idempotency, unpatch, backup restore, and anchor che
   assert.throws(() => patchCdpInAsar(dupAsar, { port: 0 }), /锚点/);
 });
 
-test('evaluateAutoTrigger enforces opt-in, fuse, active-sessions, and independent toggles', () => {
+test('evaluateAutoTrigger enforces opt-in, fuse, active-sessions, and anchor checks', () => {
   const baseStatus = {
     exists: true,
     anchorOk: true,
     cdpPatched: false,
-    cnPatched: false,
     fingerprint: '44.9.1:1000:1700000',
   };
 
   assert.equal(
     evaluateAutoTrigger({
-      config: { autoApplyOnUpdate: false, cdpPatchEnabled: true, cnLocalizationEnabled: false },
+      config: { autoApplyOnUpdate: false, cdpPatchEnabled: true },
       status: baseStatus,
       state: {},
     }).reason,
     'disabled',
   );
 
-  const cdpOnly = evaluateAutoTrigger({
-    config: { autoApplyOnUpdate: true, cdpPatchEnabled: true, cnLocalizationEnabled: false },
+  const cdpReady = evaluateAutoTrigger({
+    config: { autoApplyOnUpdate: true, cdpPatchEnabled: true },
     status: baseStatus,
     state: {},
     activeSessions: 0,
   });
-  assert.deepEqual(cdpOnly, { shouldRun: true, reason: 'ready', needCdp: true, needCn: false });
+  assert.deepEqual(cdpReady, { shouldRun: true, reason: 'ready', needCdp: true });
 
-  const cnOnly = evaluateAutoTrigger({
-    config: { autoApplyOnUpdate: true, cdpPatchEnabled: false, cnLocalizationEnabled: true },
-    status: baseStatus,
-    state: {},
-    activeSessions: 0,
-  });
-  assert.deepEqual(cnOnly, { shouldRun: true, reason: 'ready', needCdp: false, needCn: true });
+  assert.equal(
+    evaluateAutoTrigger({
+      config: { autoApplyOnUpdate: true, cdpPatchEnabled: true },
+      status: { ...baseStatus, cdpPatched: true },
+      state: {},
+      activeSessions: 0,
+    }).reason,
+    'already-applied',
+  );
+
+  assert.equal(
+    evaluateAutoTrigger({
+      config: { autoApplyOnUpdate: true, cdpPatchEnabled: true },
+      status: { ...baseStatus, anchorOk: false },
+      state: {},
+      activeSessions: 0,
+    }).reason,
+    'anchor-missing',
+  );
 
   // 对话避让（运行中或检测不可达均不自动打断）
   assert.equal(
     evaluateAutoTrigger({
-      config: { autoApplyOnUpdate: true, cdpPatchEnabled: true, cnLocalizationEnabled: true },
+      config: { autoApplyOnUpdate: true, cdpPatchEnabled: true },
       status: baseStatus,
       state: {},
       activeSessions: 2,
@@ -152,7 +156,7 @@ test('evaluateAutoTrigger enforces opt-in, fuse, active-sessions, and independen
   );
   assert.equal(
     evaluateAutoTrigger({
-      config: { autoApplyOnUpdate: true, cdpPatchEnabled: true, cnLocalizationEnabled: true },
+      config: { autoApplyOnUpdate: true, cdpPatchEnabled: true },
       status: baseStatus,
       state: {},
       activeSessions: null,
@@ -163,7 +167,7 @@ test('evaluateAutoTrigger enforces opt-in, fuse, active-sessions, and independen
   // 同指纹熔断；新版本指纹解锁
   assert.equal(
     evaluateAutoTrigger({
-      config: { autoApplyOnUpdate: true, cdpPatchEnabled: true, cnLocalizationEnabled: true },
+      config: { autoApplyOnUpdate: true, cdpPatchEnabled: true },
       status: baseStatus,
       state: { lastAutoAttemptFingerprint: '44.9.1:1000:1700000' },
       activeSessions: 0,
@@ -172,14 +176,46 @@ test('evaluateAutoTrigger enforces opt-in, fuse, active-sessions, and independen
   );
 
   const nextVersion = evaluateAutoTrigger({
-    config: { autoApplyOnUpdate: true, cdpPatchEnabled: true, cnLocalizationEnabled: true },
+    config: { autoApplyOnUpdate: true, cdpPatchEnabled: true },
     status: { ...baseStatus, fingerprint: '44.9.2:1024:1700999' },
     state: { lastAutoAttemptFingerprint: '44.9.1:1000:1700000' },
     activeSessions: 0,
   });
   assert.equal(nextVersion.shouldRun, true);
   assert.equal(nextVersion.needCdp, true);
-  assert.equal(nextVersion.needCn, true);
+});
+
+test('loadConfig and saveConfig smoothly ignore unknown legacy keys', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-legacy-cfg-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeFileSync(
+    join(dir, 'config.json'),
+    JSON.stringify({
+      schema: 1,
+      cdpPatchEnabled: true,
+      cdpPort: 9222,
+      autoApplyOnUpdate: true,
+      installDir: '',
+      legacyUnusedFlag: true,
+    }),
+    'utf8',
+  );
+
+  const loaded = loadConfig(dir);
+  assert.deepEqual(loaded, {
+    schema: 1,
+    cdpPatchEnabled: true,
+    cdpPort: 9222,
+    autoApplyOnUpdate: true,
+    installDir: '',
+  });
+
+  saveConfig(dir, { cdpPort: 0 });
+  const persisted = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+  assert.equal('legacyUnusedFlag' in persisted, false);
+  assert.equal(persisted.cdpPort, 0);
+  assert.equal(persisted.autoApplyOnUpdate, true);
 });
 
 test('sidecar HTTP server enforces X-Sidecar-Token CSRF guard and persists config', async (t) => {
@@ -206,7 +242,6 @@ test('sidecar HTTP server enforces X-Sidecar-Token CSRF guard and persists confi
   const statusRes = await fetch(`${srv.origin}/api/status`).then((r) => r.json());
   assert.equal(statusRes.status.version, '44.9.1');
   assert.equal(statusRes.config.autoApplyOnUpdate, false);
-  assert.equal(statusRes.config.cnContextMonitorEnabled, false);
 
   // OPTIONS 预检需放行并携带 CORS 响应头
   const preflightRes = await fetch(`${srv.origin}/api/config`, {
@@ -237,7 +272,6 @@ test('sidecar HTTP server enforces X-Sidecar-Token CSRF guard and persists confi
   assert.equal(badOrigin.status, 403);
 
   // 沙箱 iframe 的 Origin: null 配合有效令牌应放行，并持久保存字段
-  const customCnDir = join(dir, 'custom-cn-cache');
   const savedRes = await fetch(`${srv.origin}/api/config`, {
     method: 'POST',
     headers: {
@@ -247,28 +281,24 @@ test('sidecar HTTP server enforces X-Sidecar-Token CSRF guard and persists confi
     },
     body: JSON.stringify({
       cdpPatchEnabled: true,
-      cnLocalizationEnabled: true,
-      cnContextMonitorEnabled: true,
-      cnRepoDir: customCnDir,
+      cdpPort: 9229,
       autoApplyOnUpdate: true,
     }),
   });
   assert.equal(savedRes.status, 200);
   const savedJson = await savedRes.json();
   assert.equal(savedJson.config.autoApplyOnUpdate, true);
-  assert.equal(savedJson.config.cnLocalizationEnabled, true);
-  assert.equal(savedJson.config.cnContextMonitorEnabled, true);
+  assert.equal(savedJson.config.cdpPort, 9229);
 
   const persisted = JSON.parse(readFileSync(join(dataDir, 'config.json'), 'utf8'));
-  assert.equal(persisted.cnRepoDir, customCnDir);
-  assert.equal(persisted.cnContextMonitorEnabled, true);
+  assert.equal(persisted.cdpPort, 9229);
+  assert.equal(persisted.autoApplyOnUpdate, true);
 });
 
-test('ui.html contains no personal paths, save button, or arbitrary upstream repo input', () => {
+test('ui.html contains no personal paths or save button and includes bilingual controls', () => {
   const uiPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'sidecars', 'patch', 'ui.html');
   const html = readFileSync(uiPath, 'utf8');
   assert.equal(/Tools|wsx|[A-Za-z]:\\/i.test(html), false);
-  assert.equal(html.includes('cfg-cn-url'), false);
   assert.equal(html.includes('save-btn'), false);
   assert.equal(html.includes('resolveToken'), true);
   assert.equal(html.includes('lang-btn'), true);

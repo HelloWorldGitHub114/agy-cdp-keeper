@@ -3,18 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-export const DEFAULT_CN_REPO_URL = 'https://github.com/Silas-02/antigravity-desktop-cn.git';
-
 export const DEFAULT_CONFIG = Object.freeze({
   schema: 1,
   cdpPatchEnabled: true,
   cdpPort: 0,
-  cnLocalizationEnabled: false,
-  cnRepoUrl: DEFAULT_CN_REPO_URL,
-  cnRepoDir: '',
-  cnBrandTitle: 'english',
-  cnContextMonitorEnabled: false,
-  cnAutoPull: true,
   autoApplyOnUpdate: false,
   installDir: '',
 });
@@ -71,32 +63,11 @@ export function sanitizeConfig(raw = {}, base = DEFAULT_CONFIG) {
   const portRaw = input.cdpPort !== undefined ? Number(input.cdpPort) : base.cdpPort;
   const cdpPort = Number.isInteger(portRaw) && portRaw >= 0 && portRaw <= 65535 ? portRaw : base.cdpPort;
 
-  const repoUrlRaw = typeof input.cnRepoUrl === 'string' ? input.cnRepoUrl.trim() : base.cnRepoUrl;
-  const cnRepoUrl =
-    !repoUrlRaw || /^https?:\/\/\S+$/i.test(repoUrlRaw)
-      ? repoUrlRaw || DEFAULT_CN_REPO_URL
-      : base.cnRepoUrl;
-
-  const brandRaw = typeof input.cnBrandTitle === 'string' ? input.cnBrandTitle.trim().toLowerCase() : base.cnBrandTitle;
-  const cnBrandTitle = brandRaw === 'hidden' ? 'hidden' : 'english';
-
   return {
     schema: 1,
     cdpPatchEnabled:
       typeof input.cdpPatchEnabled === 'boolean' ? input.cdpPatchEnabled : Boolean(base.cdpPatchEnabled),
     cdpPort,
-    cnLocalizationEnabled:
-      typeof input.cnLocalizationEnabled === 'boolean'
-        ? input.cnLocalizationEnabled
-        : Boolean(base.cnLocalizationEnabled),
-    cnRepoUrl,
-    cnRepoDir: typeof input.cnRepoDir === 'string' ? input.cnRepoDir.trim() : String(base.cnRepoDir || ''),
-    cnBrandTitle,
-    cnContextMonitorEnabled:
-      typeof input.cnContextMonitorEnabled === 'boolean'
-        ? input.cnContextMonitorEnabled
-        : Boolean(base.cnContextMonitorEnabled),
-    cnAutoPull: typeof input.cnAutoPull === 'boolean' ? input.cnAutoPull : Boolean(base.cnAutoPull),
     autoApplyOnUpdate:
       typeof input.autoApplyOnUpdate === 'boolean' ? input.autoApplyOnUpdate : Boolean(base.autoApplyOnUpdate),
     installDir: typeof input.installDir === 'string' ? input.installDir.trim() : String(base.installDir || ''),
@@ -147,28 +118,27 @@ export function saveState(dataDir, patch) {
  */
 export function evaluateAutoTrigger({ config, status, state, activeSessions = 0 }) {
   const needCdp = Boolean(config?.cdpPatchEnabled && !status?.cdpPatched);
-  const needCn = Boolean(config?.cnLocalizationEnabled && !status?.cnPatched);
 
   if (!config?.autoApplyOnUpdate) {
-    return { shouldRun: false, reason: 'disabled', needCdp, needCn };
+    return { shouldRun: false, reason: 'disabled', needCdp };
   }
   if (!status?.exists) {
-    return { shouldRun: false, reason: 'missing-install', needCdp, needCn };
+    return { shouldRun: false, reason: 'missing-install', needCdp };
   }
-  if (!needCdp && !needCn) {
-    return { shouldRun: false, reason: 'already-applied', needCdp, needCn };
+  if (!needCdp) {
+    return { shouldRun: false, reason: 'already-applied', needCdp };
   }
   if (state?.lastAutoAttemptFingerprint && state.lastAutoAttemptFingerprint === status.fingerprint) {
-    return { shouldRun: false, reason: 'fuse-tripped', needCdp, needCn };
+    return { shouldRun: false, reason: 'fuse-tripped', needCdp };
   }
   if (typeof activeSessions !== 'number') {
-    return { shouldRun: false, reason: 'ls-unavailable', needCdp, needCn };
+    return { shouldRun: false, reason: 'ls-unavailable', needCdp };
   }
   if (activeSessions > 0) {
-    return { shouldRun: false, reason: 'active-sessions', needCdp, needCn };
+    return { shouldRun: false, reason: 'active-sessions', needCdp };
   }
-  if (needCdp && !status.anchorOk && !needCn) {
-    return { shouldRun: false, reason: 'anchor-missing', needCdp, needCn };
+  if (!status.anchorOk) {
+    return { shouldRun: false, reason: 'anchor-missing', needCdp };
   }
-  return { shouldRun: true, reason: 'ready', needCdp, needCn };
+  return { shouldRun: true, reason: 'ready', needCdp };
 }

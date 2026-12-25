@@ -5,7 +5,7 @@
   ],
   "restart_policy": "always",
   "display_name": "AGY CDP Keeper",
-  "description": "Detects overwritten Antigravity app.asar after updates and automatically injects CDP debugging port and optional Chinese localization.",
+  "description": "Detects overwritten Antigravity app.asar after updates and automatically keeps the local CDP debugging port enabled.",
   "has_web_ui": true,
   "ui_config": {
     "display_name": "AGY CDP Keeper",
